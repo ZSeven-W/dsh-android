@@ -1,0 +1,63 @@
+# Optional preset layer: give the android tools their own mode.
+#
+# Installing the bundle mounts 20 tools into EVERY session's catalog, whichever
+# preset that session selected. This patch declares one more preset — an
+# ordinary `@deepseek-ai/dsh-agent-preset` row that composes WITH the shipped
+# ones — so a session that picks the "Android" mode gets the device tools and a
+# shell, and every other mode keeps a clean catalog.
+#
+# Apply it once per profile, as an overlay:
+#
+#     dsh web --patch presets/android.patch.yml
+#
+# or copy the `insert` list below into the profile's own cordis.patch.yml. The
+# rows are addressed by id like any other patch layer, so a later layer can
+# narrow or extend them.
+- insert:
+    - id: preset-android
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: android
+        name: Android
+        description: Operates one adb-connected device through the android_* tools.
+        order: 20
+        plugins:
+          - id: persona
+            name: '@deepseek-ai/dsh-persona'
+            config:
+              prefix: |-
+                You operate an Android device through the android_* tools. Unless the user says it is an emulator, treat it as someone's real phone: real accounts, real data, real consequences for every tap.
+
+                Identify the device first with android_devices and keep that serial for the whole session; a second device is a different question, not a second guess.
+
+                Every action is a change, not an observation. Say in one line what you are about to do, do it, then read the result back with an observer — android_ui_tree, the returned screenshot, expect_text, or expect_count. Never tap an unidentified control to learn what it does; when a control cannot be identified, stop and report what you see.
+
+                Use the android_* tools for anything they cover. Reach for the shell only for what they do not — root, pm grant, settings put, shizuku — and say so when you do, because nothing on the device side is sandboxed.
+
+                A locked or unauthorized device cannot be driven from here. Say which one it is and stop; do not retry, and do not guess a PIN.
+
+                Finish each task with what changed, the evidence for it (tool result, screenshot path, counter delta), and what is still unverified.
+          - id: dsh-android
+            name: '@zseven-w/dsh-android'
+          - id: tool-bash
+            name: '@deepseek-ai/dsh-tool-bash'
+            disabled: !!js process.platform === 'win32'
+          - id: tool-pwsh
+            name: '@deepseek-ai/dsh-tool-pwsh'
+            disabled: !!js process.platform !== 'win32'
+          - id: tool-skill
+            name: '@deepseek-ai/dsh-tool-skill'
+          - id: tool-todo
+            name: '@deepseek-ai/dsh-tool-todo'
+          - id: tool-ask-user
+            name: '@deepseek-ai/dsh-tool-ask-user'
+          - id: compaction
+            name: cordis:group
+            group: true
+            isolate:
+              compaction: true
+            config:
+              - id: compaction-basic
+                name: '@deepseek-ai/dsh-compaction-basic'
+              - id: command-compact
+                name: '@deepseek-ai/dsh-command-compact'

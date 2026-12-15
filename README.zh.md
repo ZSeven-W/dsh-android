@@ -169,6 +169,18 @@ dsh web
 pnpm add @zseven-w/dsh-android
 ```
 
+### 作为独立模式运行（可选）
+
+装上 bundle 后，20 个工具会进入该 profile 的**每一个**会话，无论那个会话选了哪个 preset。如果你希望它们只出现在真正跟设备打交道的会话里，就叠加这层可选 preset：
+
+```sh
+dsh web --patch presets/android.patch.yml
+```
+
+这个文件插入一行 `@deepseek-ai/dsh-agent-preset`（`Android`，order 20）。它与随包的 preset 组合而不是替换：选了该模式的会话拿到 20 个工具、随包 playbook、一把补足工具覆盖不到的设备侧操作的 shell，以及一份「把设备当成别人的真机」的 persona；其余模式保持干净的目录。想让它永久生效而不是每次启动都带参数，就把里面的 `insert` 列表拷进该 profile 自己的 `cordis.patch.yml`。
+
+这一层只是配置——它声明的都是已经随包发布的插件，没有新代码要构建，也没有自己的代码路径要测。模式按会话选择；叠加之前已经启动的会话会保持它启动时的组合。
+
 ## 快速上手
 
 1. **发现设备** —— "列出 Android 设备。" → `android_devices`。

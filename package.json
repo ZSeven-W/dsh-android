@@ -42,6 +42,7 @@
     "lib",
     "src",
     "scripts",
+    "presets",
     "assets/ocr.swift",
     "cordis.patch.yml",
     "README.md",

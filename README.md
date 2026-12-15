@@ -171,6 +171,18 @@ Or add it as a dependency of an existing profile package:
 pnpm add @zseven-w/dsh-android
 ```
 
+### Run it as a dedicated mode (optional)
+
+Installing the bundle mounts 20 tools into **every** session of the profile, whichever preset that session selected. If you would rather have them only in sessions that are actually about a device, apply the optional preset layer:
+
+```sh
+dsh web --patch presets/android.patch.yml
+```
+
+That file inserts one `@deepseek-ai/dsh-agent-preset` row (`Android`, order 20). It composes with the shipped presets instead of replacing them: a session that picks the mode gets the 20 tools, the bundled playbook, a shell for the device-side work the tools do not cover, and a persona that treats the device as someone's real phone. Every other mode keeps a clean catalog. To apply it permanently rather than per launch, copy the `insert` list into the profile's own `cordis.patch.yml`.
+
+The layer is configuration only — it declares plugins that already ship, so there is nothing to build and no code path of its own to test. A mode is selected per session; sessions started before the overlay was applied keep the composition they booted with.
+
 ## Quick start
 
 1. **Discover devices** — "List the Android devices." → `android_devices`.
