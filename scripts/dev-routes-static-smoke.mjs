@@ -338,6 +338,53 @@ step(
   }
 }
 {
+  // DSH >= 0.3 WebServer passes an admitted Peer as the 3rd handler argument
+  // and no longer exposes connection.requestRejection.
+  const peerRoutes = new StreamRoutes(host, access)
+  let statusHandler
+  const disposePeerMount = mountStreamRoutes({
+    register(entry) {
+      if (entry.path === route('status')) statusHandler = entry.handler
+      return () => {}
+    },
+  }, peerRoutes)
+  const peerServer = http.createServer((req, res) => {
+    const peer = req.headers['x-test-dsh03-peer'] === 'admitted' ? { id: 'desktop-peer' } : undefined
+    return statusHandler(req, res, peer)
+  })
+  await new Promise(resolve => peerServer.listen(0, '127.0.0.1', resolve))
+  const peerPort = peerServer.address().port
+  const peerReq = headers => new Promise((resolve, reject) => {
+    const body = '{}'
+    const req = http.request({
+      host: '127.0.0.1',
+      port: peerPort,
+      path: route('status'),
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'content-length': String(body.length), ...headers },
+    }, res => {
+      res.resume()
+      res.on('end', () => resolve(res.statusCode))
+    })
+    req.on('error', reject)
+    req.write(body)
+    req.end()
+  })
+  try {
+    const withoutPeer = await peerReq({})
+    const withPeer = await peerReq({ 'x-test-dsh03-peer': 'admitted' })
+    const crossSiteWithPeer = await peerReq({ 'x-test-dsh03-peer': 'admitted', 'sec-fetch-site': 'cross-site' })
+    step(
+      'DSH 0.3 WebServer peer admission authorizes origin-less Desktop POSTs without connection.requestRejection',
+      withoutPeer === 403 && withPeer === 200 && crossSiteWithPeer === 403,
+      `withoutPeer=${withoutPeer} withPeer=${withPeer} crossSite=${crossSiteWithPeer}`,
+    )
+  } finally {
+    disposePeerMount()
+    await new Promise(resolve => peerServer.close(resolve))
+  }
+}
+{
   const res = await postJson(route('status'), {}, { origin: 'http://evil.example' })
   step(
     'a cross-origin POST is refused (403)',

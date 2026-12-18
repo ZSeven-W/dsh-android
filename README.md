@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <sub>npm: <code>@zseven-w/dsh-android</code> &middot; Current plugin release: <code>0.1.0-rc.13</code> &middot; Tested with DSH <code>0.1.5-rc.1</code></sub>
+  <sub>npm: <code>@zseven-w/dsh-android</code> &middot; Current plugin release: <code>0.1.0-rc.14</code> &middot; Tested with DSH <code>0.1.5-rc.1</code></sub>
 </p>
 
 <p align="center">
@@ -131,9 +131,9 @@ Coordinates are **normalized 0..1 of the streamed frame** everywhere. The frame 
 
 - **Node ≥ 24.11.0.**
 - **adb**, from the Android SDK platform-tools, resolved in this order: the `ADB` environment variable → `adb` on `PATH` → `<ANDROID_HOME>`/`<ANDROID_SDK_ROOT>`/the per-OS default SDK root + `/platform-tools/adb`. Install it with `sdkmanager "platform-tools"`, with Android Studio, or with `brew install --cask android-platform-tools`. Without adb the plugin still loads and all 20 tools register; every call then explains what is missing.
-- **A device**: an emulator of any product, or a phone with USB debugging enabled. The `emulator` launcher is optional and only `android_boot`-by-AVD-name needs it — everything else works with whatever adb can see.
-- **DSH ≥ 0.1.0-rc.6 with the web bundle** for the panel. Headless profiles work too: all 20 tools function normally, just without the live view.
-- **macOS host for OCR** (only `android_find_text` / `android_tap_text` / `android_wait_for` need it): the plugin compiles its bundled `assets/ocr.swift` with `swiftc` on first use into `~/Library/Caches/dsh-android/bin/ocr`. On Linux and Windows hosts those three tools report that OCR needs the macOS Vision framework; the other 17 are unaffected. Overrides: `DSHPLUGIN_ANDROID_OCR_DIR`, `DSHPLUGIN_ANDROID_OCR_SWIFT`, `DSHPLUGIN_ANDROID_SWIFTC`.
+- **A device**: an emulator of any product, or a phone with USB debugging enabled. Wireless adb (`ip:port` serials via `adb tcpip 5555` + `adb connect <ip>:5555` or Android 11+ wireless debugging) works out of the box once visible to `adb`. The `emulator` launcher is optional and only `android_boot`-by-AVD-name needs it — everything else works with whatever adb can see.
+- **DSH ≥ 0.1.0-rc.6 with the web bundle** for the panel (compatible through DSH 0.3). Headless profiles work too: all 20 tools function normally, just without the live view.
+- **OCR backend** (only `android_find_text` / `android_tap_text` / `android_wait_for` need it; the other 17 tools are unaffected): on macOS the plugin compiles its bundled `assets/ocr.swift` with `swiftc` on first use into `~/Library/Caches/dsh-android/bin/ocr`. On Linux and Windows it uses Tesseract (`DSHPLUGIN_ANDROID_TESSERACT_BINARY` → `PATH` → `%ProgramFiles%\Tesseract-OCR\tesseract.exe`, default languages `eng+chi_sim`, override with `DSHPLUGIN_ANDROID_TESSERACT_LANGUAGES` and `DSHPLUGIN_ANDROID_OCR_BACKEND=auto|vision|tesseract`). Overrides: `DSHPLUGIN_ANDROID_OCR_DIR`, `DSHPLUGIN_ANDROID_OCR_SWIFT`, `DSHPLUGIN_ANDROID_SWIFTC`.
 - **ADBKeyboard** (optional, for CJK and emoji input): `adb shell input text` is ASCII-only. Install [ADBKeyboard](https://github.com/senzhk/ADBKeyBoard) on the device and select it as the active IME, and non-ASCII text is delivered through its broadcast interface. Without it, non-ASCII typing is REFUSED with the install hint — never silently mistyped.
 
 ## Physical devices

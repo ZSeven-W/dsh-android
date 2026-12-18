@@ -212,7 +212,7 @@ export interface StreamRouteMount {
   register(route: {
     kind: 'exact' | 'prefix'
     path: string
-    handler: (req: IncomingMessage, res: ServerResponse) => void | Promise<void>
+    handler: (req: IncomingMessage, res: ServerResponse, peer?: unknown) => void | Promise<void>
   }): () => void
 }
 
@@ -224,6 +224,7 @@ export interface StreamRouteMount {
 export class StreamRoutes {
   #disposed = false
   #requestAuthentication: AndroidRequestAuthentication | undefined
+  readonly #admittedRequests = new WeakSet<IncomingMessage>()
   readonly #streamTeardowns = new Set<() => void>()
 
   constructor(
@@ -235,11 +236,26 @@ export class StreamRoutes {
     return this.access.routeAvailable
   }
 
+  /** Record a request already admitted by DSH >= 0.3 WebServer (`handler(req, res, peer)`). */
+  markAdmitted(req: IncomingMessage): void {
+    this.#admittedRequests.add(req)
+  }
+
   /** Attach Host-owned authentication for Desktop requests whose proxy omits Origin. */
   attachRequestAuthentication(authenticate: AndroidRequestAuthentication): () => void {
     this.#requestAuthentication = authenticate
     return () => {
       if (this.#requestAuthentication === authenticate) this.#requestAuthentication = undefined
+    }
+  }
+
+  #isAuthenticated(req: IncomingMessage): boolean {
+    if (this.#admittedRequests.has(req)) return true
+    if (this.#requestAuthentication === undefined) return false
+    try {
+      return this.#requestAuthentication(req) === true
+    } catch {
+      return false
     }
   }
 
@@ -743,7 +759,7 @@ export class StreamRoutes {
   }
 
   #requireTrusted(req: IncomingMessage, requireOrigin = false): void {
-    if (!isTrustedRequest(req, requireOrigin, this.#requestAuthentication)) {
+    if (!isTrustedRequest(req, requireOrigin, candidate => this.#isAuthenticated(candidate))) {
       throw new RouteError(403, 'the dsh-android route requires a loopback trusted browser request', 'forbidden')
     }
   }
@@ -766,16 +782,22 @@ export class StreamRoutes {
  * handlers on a plain node:http server without mocking a cordis Context.
  */
 export function mountStreamRoutes(webServer: StreamRouteMount, routes: StreamRoutes): () => void {
+  const admit = (
+    handler: (req: IncomingMessage, res: ServerResponse) => void | Promise<void>,
+  ) => (req: IncomingMessage, res: ServerResponse, peer?: unknown): void | Promise<void> => {
+    if (peer !== undefined) routes.markAdmitted(req)
+    return handler(req, res)
+  }
   const disposers = [
-    webServer.register({ kind: 'prefix', path: STREAM_ROUTE_PREFIX, handler: (req, res) => routes.handleStream(req, res) }),
-    webServer.register({ kind: 'prefix', path: SCREENSHOT_ROUTE_PREFIX, handler: (req, res) => routes.handleScreenshot(req, res) }),
-    webServer.register({ kind: 'exact', path: GRANT_ROUTE_PATH, handler: (req, res) => routes.handleGrant(req, res) }),
-    webServer.register({ kind: 'exact', path: SWITCH_DEVICE_ROUTE_PATH, handler: (req, res) => routes.handleSwitchDevice(req, res) }),
-    webServer.register({ kind: 'exact', path: DEVICES_ROUTE_PATH, handler: (req, res) => routes.handleDevices(req, res) }),
-    webServer.register({ kind: 'exact', path: CAPTURE_ROUTE_PATH, handler: (req, res) => routes.handleCapture(req, res) }),
-    webServer.register({ kind: 'exact', path: STATUS_ROUTE_PATH, handler: (req, res) => routes.handleStatus(req, res) }),
-    webServer.register({ kind: 'exact', path: CONTROL_ROUTE_PATH, handler: (req, res) => routes.handleControl(req, res) }),
-    webServer.register({ kind: 'exact', path: DEVICE_ACTION_ROUTE_PATH, handler: (req, res) => routes.handleDeviceAction(req, res) }),
+    webServer.register({ kind: 'prefix', path: STREAM_ROUTE_PREFIX, handler: admit((req, res) => routes.handleStream(req, res)) }),
+    webServer.register({ kind: 'prefix', path: SCREENSHOT_ROUTE_PREFIX, handler: admit((req, res) => routes.handleScreenshot(req, res)) }),
+    webServer.register({ kind: 'exact', path: GRANT_ROUTE_PATH, handler: admit((req, res) => routes.handleGrant(req, res)) }),
+    webServer.register({ kind: 'exact', path: SWITCH_DEVICE_ROUTE_PATH, handler: admit((req, res) => routes.handleSwitchDevice(req, res)) }),
+    webServer.register({ kind: 'exact', path: DEVICES_ROUTE_PATH, handler: admit((req, res) => routes.handleDevices(req, res)) }),
+    webServer.register({ kind: 'exact', path: CAPTURE_ROUTE_PATH, handler: admit((req, res) => routes.handleCapture(req, res)) }),
+    webServer.register({ kind: 'exact', path: STATUS_ROUTE_PATH, handler: admit((req, res) => routes.handleStatus(req, res)) }),
+    webServer.register({ kind: 'exact', path: CONTROL_ROUTE_PATH, handler: admit((req, res) => routes.handleControl(req, res)) }),
+    webServer.register({ kind: 'exact', path: DEVICE_ACTION_ROUTE_PATH, handler: admit((req, res) => routes.handleDeviceAction(req, res)) }),
   ]
   return () => {
     for (const dispose of disposers.reverse()) dispose()
@@ -783,9 +805,9 @@ export function mountStreamRoutes(webServer: StreamRouteMount, routes: StreamRou
   }
 }
 
-/** Public Host authentication subset; optional on older or headless profiles. */
+/** Public Host authentication subset; optional on DSH >= 0.3 or headless profiles. */
 type ConnectionContext = Context & {
-  connection: { requestRejection(req: IncomingMessage): number | undefined }
+  connection?: { requestRejection?(req: IncomingMessage): number | undefined }
 }
 
 /**
@@ -811,7 +833,8 @@ export function installStreamRoutes(
     const dispose = mountStreamRoutes(webServer, routes)
     webCtx.inject(['connection'], connectionCtx => connectionCtx.effect(() => {
       const connection = (connectionCtx as ConnectionContext).connection
-      return routes.attachRequestAuthentication(req => connection.requestRejection(req) === undefined)
+      if (typeof connection?.requestRejection !== 'function') return () => {}
+      return routes.attachRequestAuthentication(req => connection.requestRejection!(req) === undefined)
     }, 'dsh-android: authenticated Desktop stream requests'))
     return () => {
       dispose()
