@@ -334,6 +334,9 @@ export function createAndroidAppTools(host: AndroidHostController): AndroidAppTo
     ) {
       const project = detectProject(args.projectPath)
       const { device, summary } = await resolveTarget(host, 'android_build_run', args.device)
+      if (host.toolchain.isRemote?.(device.serial)) {
+        throw new Error('android_build_run: APK installation requires a native adb device')
+      }
       return buildRun({
         project,
         toolchain: host.toolchain,

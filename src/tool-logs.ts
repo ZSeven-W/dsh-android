@@ -497,12 +497,15 @@ export function createAndroidLogTools(host: AndroidHostController): AndroidLogTo
           + 'the Android SDK platform-tools, put adb on PATH, or set the ADB environment variable, then retry.',
         )
       }
-      const adb = host.toolchain.requireAdb()
       const target = await host.resolveTarget(
         args.device === undefined || args.device.trim() === '' ? undefined : args.device.trim(),
       ).catch((error: unknown) => {
         throw new Error(`android_logs: ${errorMessage(error).replace(/^dsh-android: /, '')}`)
       })
+      if (host.toolchain.isRemote?.(target.serial)) {
+        throw new Error('android_logs: logcat capture requires a native adb device')
+      }
+      const adb = host.toolchain.requireAdb()
       const details = await host.toolchain.deviceDetails(target).catch(() => undefined)
       const device: AndroidDeviceInfo = {
         serial: target.serial,

@@ -144,7 +144,8 @@ export function createAndroidTools(host: AndroidHostController, options: Android
 
   const androidDevices = defineTool({
     name: 'android_devices',
-    description: 'List every device adb can see — emulators and USB/network-attached phones alike — with '
+    description: 'List adb devices and any configured remote phones. When remotes are configured, always pass '
+      + 'the exact serial as device or serial to subsequent tools. Each device is listed with '
       + 'its serial, connection state, model and Android version, plus the AVD names this machine can boot '
       + 'under `avds`. The SERIAL is the identity every other android_* tool takes; emulators and physical '
       + 'devices go through exactly the same tools. A device in state "unauthorized" needs the USB-debugging '
@@ -218,13 +219,13 @@ export function createAndroidTools(host: AndroidHostController, options: Android
         })
       }
       let avds: string[] = []
-      let note: string | undefined
+      let note: string | undefined = host.toolchain.discoveryNote
       try {
         avds = await listAvds()
       } catch (error) {
         // AVD discovery is optional by design (decision 0): a machine with no
         // emulator launcher still drives every attached device.
-        note = `AVD discovery unavailable: ${errorMessage(error)}`
+        note = [note, `AVD discovery unavailable: ${errorMessage(error)}`].filter(Boolean).join(' ')
       }
       if (devices.length === 0 && avds.length === 0 && note === undefined) {
         note = 'adb sees no device and no AVD was discovered — start an emulator, or plug in a phone with '
@@ -284,12 +285,13 @@ export function createAndroidTools(host: AndroidHostController, options: Android
       if (reference === '') {
         throw new Error('android_boot: device is required — pass an online serial or an AVD name (run android_devices)')
       }
-      const listed = await host.toolchain.listDevices()
+      const listed = await host.toolchain.listDevices(reference)
       let target: AndroidDevice | undefined = listed.find(
         device => device.serial === reference && device.state === 'device',
       )
       let booted = false
       if (target === undefined) {
+        if (host.toolchain.isRemote?.(reference)) throw new Error(`android_boot: ${reference} is offline`)
         target = await bootReferencedAvd(host, reference, listed)
         booted = true
       }

@@ -534,7 +534,7 @@ export class StreamRoutes {
       }
       let deviceName: string | undefined
       try {
-        deviceName = (await this.host.toolchain.onlineDevices()).find(device => device.serial === status.serial)?.model
+        deviceName = (await this.host.toolchain.onlineDevices(status.serial)).find(device => device.serial === status.serial)?.model
       } catch {
         deviceName = undefined
       }
@@ -738,7 +738,7 @@ export class StreamRoutes {
   async #requireOnline(serial: string): Promise<AndroidDevice> {
     let devices: AndroidDevice[]
     try {
-      devices = await this.host.toolchain.listDevices()
+      devices = await this.host.toolchain.listDevices(serial)
     } catch (error) {
       throw new RouteError(503, `the device list cannot be read: ${errorMessage(error)}`, 'adb_unavailable')
     }
