@@ -23,6 +23,7 @@
  * @module @zseven-w/dsh-android/tool-debug
  */
 
+import { TARGET_SERIAL_DESCRIPTION } from './tool-support.js'
 import { defineTool, type ToolDefinition } from '@deepseek-ai/dsh-tools'
 import type { AndroidHostController } from './android-host.js'
 import {
@@ -245,7 +246,7 @@ export function createAndroidDebugTools(
     parameters: {
       device: {
         type: 'string',
-        description: 'Target adb serial. Defaults to the streamed device, else the only online one.',
+        description: TARGET_SERIAL_DESCRIPTION,
       },
       filter: {
         type: 'string',
@@ -330,7 +331,7 @@ export function createAndroidDebugTools(
     parameters: {
       device: {
         type: 'string',
-        description: 'Target adb serial. Defaults to the streamed device, else the only online one.',
+        description: TARGET_SERIAL_DESCRIPTION,
       },
       package_name: {
         type: 'string',
@@ -473,7 +474,7 @@ export function createAndroidDebugTools(
     parameters: {
       device: {
         type: 'string',
-        description: 'Target adb serial. Defaults to the streamed device, else the only online one.',
+        description: TARGET_SERIAL_DESCRIPTION,
       },
       package_name: {
         type: 'string',
@@ -562,7 +563,7 @@ export function createAndroidDebugTools(
     parameters: {
       device: {
         type: 'string',
-        description: 'Target adb serial. Defaults to the streamed device, else the only online one.',
+        description: TARGET_SERIAL_DESCRIPTION,
       },
       package_name: {
         type: 'string',

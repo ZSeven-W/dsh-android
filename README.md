@@ -5,7 +5,7 @@
 <h1 align="center">DSH Android</h1>
 
 <p align="center">
-  <strong>A live Android device inside a <a href="https://github.com/deepseek-ai/deepseek-harness">DeepSeek Harness</a> conversation — emulator or USB phone, driven entirely through adb.</strong><br />
+  <strong>A live Android device inside a <a href="https://github.com/deepseek-ai/deepseek-harness">DeepSeek Harness</a> conversation — emulator or USB phone, adb by default or optional SSH + rish.</strong><br />
   <sub>20 agent tools &bull; in-process live stream, no external helper &bull; three-button navigation panel &bull; Gradle build &amp; run &bull; Vision OCR</sub>
 </p>
 
@@ -28,7 +28,7 @@
 
 DSH Android gives the agent a real Android device inside the conversation — and gives you the pixels. The agent can start a stream on an emulator or a USB-connected phone, build and install a Gradle project, drive the UI by `resource-id`/text or by OCR, read logcat, and inspect processes and memory, while a live stream of the device renders in a persistent sidebar panel where you can tap, drag, rotate, and press Back / Home / Recents directly on the video. No image blocks and no screen-recording files: visual bytes reach the UI only through signed, expiring URLs served by the DSH webserver.
 
-There is exactly one code path. `adb devices -l` reports a **serial**, and that serial is a device's only identity — `emulator-5554`, a USB serial, or an `ip:port` target all behave identically. The plugin is bound to no emulator product (AVD, Genymotion, WSA, a cloud device farm), and there is no simulator/real-device split to reason about.
+ADB is the default. `adb devices -l` reports a **serial**, and that serial is a device's only identity — `emulator-5554`, a USB serial, or an `ip:port` target all behave identically. The plugin is bound to no emulator product (AVD, Genymotion, WSA, a cloud device farm), and there is no simulator/real-device split to reason about.
 
 | | |
 | --- | --- |
@@ -81,6 +81,26 @@ Coordinates are **normalized 0..1 of the streamed frame** everywhere. The frame 
 | `android_backtrace` | Ask the process to dump its stacks (`kill -3`) and read the resulting ANR trace from `/data/anr/`. Most non-rooted devices refuse that directory, so the tool degrades to the crash buffer (`logcat -b crash -d`) and reports honestly which engine answered and what it cannot see. | `device`, `pid` or `bundle_id` |
 | `android_meminfo` | Parse `dumpsys meminfo <package>`: total PSS, the Java/native/graphics split, and the top categories — the Android answer to a leak summary. | `device`, `bundle_id` (required) |
 | `android_app_info` | Installed-app facts from `dumpsys package <package>`: version name and code, data directory, code path, first-install time, and the system flag. A missing app returns `installed: false` plus a note naming `android_list_apps` — it does not throw. | `device`, `bundle_id` (required) |
+
+## Optional SSH + Shizuku (rish)
+
+For an already provisioned phone, add `rishDevices` to the existing plugin configuration. Omit it for unchanged adb-only operation. Use a trusted OpenSSH config alias (including the port, user and key); verify the host key independently first. Use the exact `getprop ro.product.model` and Termux `id -u`, **not** the Shizuku UID. Example:
+
+```yaml
+- id: dsh-android
+  config:
+    rishDevices:
+      - alias: phone
+        model: ExamplePhone
+        termuxUid: 10123
+        runner: path
+```
+
+Use `path` for `rish` on PATH, `local` for `~/.local/bin/rish` or `script` for `sh ~/.local/lib/shizuku-rish/rish`. This requires a Unix host with OpenSSH multiplexing, Termux sshd, `script` (util-linux), `timeout` and an active Shizuku authorization for Termux. Each command uses a raw device-side PTY to preserve binary output. Command channels share one private OpenSSH master per alias (300 s idle); video uses a dedicated connection so closing it reliably releases the frame pipe. It does not bootstrap Shizuku, change sshd or expose a new TCP port. Use a private network and key-only sshd. Treat local SSH config, aliases and runners as trusted inputs.
+
+Run `android_devices`, then pass the exact `rish:phone` serial to `android_boot`, `android_screenshot`, `android_ui_tree` or controls. When configured, **all** device tools require explicit targets, including native adb devices. Build/install, emulator management and `android_logs` remain adb-only. The panel uses the existing signed routes and PNG decoder.
+
+The plugin reuses SSH connections, **not** privileged shells. Listing probes configured phones; successful results are cached for 30 seconds, failures for 5. Each command checks device identity and shell UID again. Check SSH trust, Termux UID, model, runner and Shizuku after an offline result. After transport loss, observe the same phone before repeating an action: a missing reply does not mean it failed. Remove `rishDevices` to revert.
 
 ## Display surfaces
 

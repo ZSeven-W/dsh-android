@@ -24,6 +24,7 @@
  * @module @zseven-w/dsh-android/tools
  */
 
+import { TARGET_SERIAL_DESCRIPTION } from './tool-support.js'
 import { defineTool, type ToolDefinition } from '@deepseek-ai/dsh-tools'
 import type { JsonValue } from './json-value.js'
 import { tmpdir } from 'node:os'
@@ -148,7 +149,7 @@ export function createAndroidTools(host: AndroidHostController, options: Android
       + 'the exact serial as device or serial to subsequent tools. Each device is listed with '
       + 'its serial, connection state, model and Android version, plus the AVD names this machine can boot '
       + 'under `avds`. The SERIAL is the identity every other android_* tool takes; emulators and physical '
-      + 'devices go through exactly the same tools. A device in state "unauthorized" needs the USB-debugging '
+      + 'devices share UI tools. Installation and logcat require native adb. A device in state "unauthorized" needs the USB-debugging '
       + 'prompt accepted ON the device; "offline" usually means it is still booting. Run this first to '
       + 'discover what to pass as `device`.',
     parameters: {},
@@ -245,7 +246,7 @@ export function createAndroidTools(host: AndroidHostController, options: Android
   const androidBoot = defineTool({
     name: 'android_boot',
     description: 'Start the live panel stream for an Android device, booting an AVD first when needed. '
-      + 'Pass `device` as either an adb SERIAL that is already online (emulator-5554, a USB serial, or '
+      + 'Pass `device` as an online SERIAL (e.g. rish:phone, emulator-5554, a USB serial, or '
       + 'ip:port — the stream starts immediately) or an AVD NAME from android_devices.avds (the emulator '
       + 'is launched and the tool waits for it to finish booting, which takes minutes on a cold start). '
       + 'The stream stays alive for the conversation so the UI can show the device live.',
@@ -253,7 +254,7 @@ export function createAndroidTools(host: AndroidHostController, options: Android
       device: {
         type: 'string',
         required: true,
-        description: 'An online adb serial (from android_devices.devices) or an AVD name (from '
+        description: 'An online serial (from android_devices.devices) or an AVD name (from '
           + 'android_devices.avds). Serials stream immediately; an AVD name is booted first.',
       },
     },
@@ -385,8 +386,7 @@ export function createAndroidTools(host: AndroidHostController, options: Android
     parameters: {
       device: {
         type: 'string',
-        description: 'Target adb serial. Defaults to the currently streamed device, else the only online '
-          + 'one (with two or more attached, the serial is required).',
+        description: TARGET_SERIAL_DESCRIPTION,
       },
     },
     output: {
@@ -434,7 +434,7 @@ export function createAndroidTools(host: AndroidHostController, options: Android
     parameters: {
       device: {
         type: 'string',
-        description: 'Target adb serial. Defaults to the streamed device, else the only online one.',
+        description: TARGET_SERIAL_DESCRIPTION,
       },
       action: {
         type: 'string',

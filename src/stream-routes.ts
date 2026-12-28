@@ -98,6 +98,7 @@ export type AndroidRouteErrorCode =
   | 'bad_request'
   | 'device_unknown'
   | 'device_offline'
+  | 'remote_offline'
   | 'device_unauthorized'
   | 'device_busy'
   | 'stream_not_running'
@@ -752,7 +753,7 @@ export class StreamRoutes {
         device.state === 'unauthorized'
           ? 'the device has not authorized this computer — accept the USB debugging prompt on the device'
           : `the device is ${device.state}, not ready`,
-        deviceStateErrorCode(device.state),
+        this.host.toolchain.isRemote?.(serial) ? 'remote_offline' : deviceStateErrorCode(device.state),
       )
     }
     return device

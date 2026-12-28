@@ -24,6 +24,7 @@
  * @module @zseven-w/dsh-android/tool-logs
  */
 
+import { TARGET_SERIAL_DESCRIPTION } from './tool-support.js'
 import { spawn, type ChildProcessByStdio } from 'node:child_process'
 import { defineTool, type ToolDefinition } from '@deepseek-ai/dsh-tools'
 import type { Readable } from 'node:stream'
@@ -425,7 +426,7 @@ export function createAndroidLogTools(host: AndroidHostController): AndroidLogTo
     parameters: {
       device: {
         type: 'string',
-        description: 'Target adb serial. Defaults to the streamed device, else the only online one.',
+        description: TARGET_SERIAL_DESCRIPTION + ' Native adb only.',
       },
       mode: {
         type: 'string',

@@ -331,7 +331,7 @@ try {
 
   const ERROR_CODES = [
     'forbidden', 'bad_method', 'bad_content_type', 'bad_request', 'device_unknown',
-    'device_offline', 'device_unauthorized', 'device_busy', 'stream_not_running',
+    'device_offline', 'remote_offline', 'device_unauthorized', 'device_busy', 'stream_not_running',
     'stream_failed', 'token_invalid', 'screenshot_missing', 'adb_unavailable', 'unavailable',
   ]
   const en = client.androidCopy('en')
@@ -745,6 +745,13 @@ try {
       && pickerHtml.includes('sdk_gphone64_arm64'),
     'listing is fetched on open only',
   )
+  const remoteGroups = client.androidDeviceSelectGroupsOf([
+    { serial: 'rish:demo', kind: 'physical', state: 'offline', model: 'Demo' },
+  ], [], undefined, 'zh')
+  const remote = remoteGroups.flatMap(group => group.options).find(row => row.value === 'rish:demo')
+  step('offline SSH devices show their exact serial and remote-specific help',
+    remote?.disabled && remote.label.includes('rish:demo') && remote.title.includes('Shizuku'),
+    'distinguish phones with identical models and keep the offline option inert')
   const pickerGroups = client.androidDeviceSelectGroupsOf(listing.devices, ['Pixel_7_API_34'], { serial: 'emulator-5554' }, 'zh')
   const menuHtml = render(client.AndroidSelectMenu, {
     groups: pickerGroups,

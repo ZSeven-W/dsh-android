@@ -147,6 +147,9 @@ export const appSchema = {
   },
 } as const
 
+export const TARGET_SERIAL_DESCRIPTION = 'Exact serial from android_devices. Required when remotes are configured; '
+  + 'otherwise defaults to the streamed or only online device.'
+
 /** Degradation guard: throws the explanatory error when adb is unresolvable. */
 export function assertAdbAvailable(host: AndroidHostController, tool: string): void {
   if (host.available) return

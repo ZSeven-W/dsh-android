@@ -210,6 +210,7 @@ export type AndroidRouteErrorCode =
   | 'bad_request'
   | 'device_unknown'
   | 'device_offline'
+  | 'remote_offline'
   | 'device_unauthorized'
   | 'device_busy'
   | 'stream_not_running'
@@ -226,6 +227,7 @@ const ROUTE_ERROR_COPY_KEYS: Record<AndroidRouteErrorCode, string> = {
   bad_request: 'errBadRequest',
   device_unknown: 'errDeviceUnknown',
   device_offline: 'errDeviceOffline',
+  remote_offline: 'errRemoteOffline',
   device_unauthorized: 'errDeviceUnauthorized',
   device_busy: 'errDeviceBusy',
   stream_not_running: 'errStreamNotRunning',
