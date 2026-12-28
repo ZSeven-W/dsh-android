@@ -11,6 +11,7 @@
  * @module @zseven-w/dsh-android/tool-apps
  */
 
+import { TARGET_SERIAL_DESCRIPTION } from './tool-support.js'
 import {
   ToolArgsError,
   defineTool,
@@ -85,7 +86,7 @@ export function createAndroidAppTools(host: AndroidHostController): AndroidAppTo
     parameters: {
       device: {
         type: 'string',
-        description: 'Target adb serial. Defaults to the streamed device, else the only online one.',
+        description: TARGET_SERIAL_DESCRIPTION,
       },
       query: {
         type: 'string',
@@ -177,7 +178,7 @@ export function createAndroidAppTools(host: AndroidHostController): AndroidAppTo
       },
       device: {
         type: 'string',
-        description: 'Target adb serial. Defaults to the streamed device, else the only online one.',
+        description: TARGET_SERIAL_DESCRIPTION,
       },
       relaunch: {
         type: 'boolean',
@@ -282,7 +283,7 @@ export function createAndroidAppTools(host: AndroidHostController): AndroidAppTo
       },
       device: {
         type: 'string',
-        description: 'Target adb serial. Defaults to the streamed device, else the only online one.',
+        description: TARGET_SERIAL_DESCRIPTION + ' Native adb only.',
       },
       variant: {
         type: 'string',
@@ -334,6 +335,9 @@ export function createAndroidAppTools(host: AndroidHostController): AndroidAppTo
     ) {
       const project = detectProject(args.projectPath)
       const { device, summary } = await resolveTarget(host, 'android_build_run', args.device)
+      if (host.toolchain.isRemote?.(device.serial)) {
+        throw new Error('android_build_run: APK installation requires a native adb device')
+      }
       return buildRun({
         project,
         toolchain: host.toolchain,

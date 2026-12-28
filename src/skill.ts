@@ -23,7 +23,7 @@ import type { Context } from '@deepseek-ai/cordis'
 export const ANDROID_SKILL_NAME = 'android-ui-automation'
 
 export const ANDROID_SKILL_DESCRIPTION =
-  'Drive an Android emulator or a USB-connected phone through adb: read the screen, tap, scroll, type, '
+  'Drive Android emulators and phones through adb or configured SSH/rish: observe, tap, scroll, type, '
   + 'and confirm that an action landed. Read this before the first android_* call of a UI task.'
 
 export const ANDROID_SKILL_WHEN_TO_USE =
@@ -39,7 +39,7 @@ export const ANDROID_SKILL_WHEN_TO_USE =
  */
 export const ANDROID_SKILL_CONTENT = `# Driving Android with dsh-android
 
-The loop is **observe once → act with an assertion → observe again only if the assertion could not settle it**. Everything here goes through \`adb\`; there is no second backend, and an emulator and a phone take exactly the same tools with the same arguments.
+The loop is **observe once → act with an assertion → observe again only if the assertion could not settle it**.
 
 ## Seeing the screen (image-capable models)
 
@@ -96,7 +96,7 @@ only reader on text-only routes or non-macOS hosts.
 - **Every tap on a real phone has real consequences** — posts, likes, purchases, messages, shares. NEVER tap an unidentified control to find out what it does. If a control cannot be identified (no resource-id after a deep tree, no distinguishing text), STOP and report what you see and ask how to proceed. Do not guess coordinates on someone's live account.
 - Icon-only controls carry no OCR text by definition: the tree's \`content-desc\` is the only reliable way to find them — a bare tree means "look deeper", never "start guessing".
 - A phone must be UNLOCKED for anything to be visible; a locked screen is what the stream will faithfully show you. \`android_interact action=button name=power\` wakes it, but a PIN/pattern lock cannot be passed from here.
-- \`unauthorized\` in \`android_devices\` means the USB-debugging prompt has not been accepted ON the device — no tool can fix that from this side. \`offline\` usually means it is still booting.
+- \`unauthorized\` in \`android_devices\` means the USB-debugging prompt has not been accepted ON the device — no tool can fix that from this side. \`offline\` on a remote may mean SSH is unavailable or Shizuku needs authorization.
 - \`android_shutdown\` powers off EMULATORS only. A phone is powered off from the phone; here you simply stop using it (the stream reaps itself after five idle minutes).
 
 ## Lists and feeds (row-level abstraction)
@@ -115,7 +115,9 @@ only reader on text-only routes or non-macOS hosts.
 
 ## Choosing the device
 
-\`android_devices\` lists everything adb can see, in ONE array — emulators and phones are the same kind of target here, and the SERIAL is the identity every tool takes. Omit \`device\` and the tools use the streamed device, else the only online one; with two or more attached, the serial is required (the error says so and lists them). \`avds\` names the emulators this machine can boot: pass one to \`android_boot\`, which launches it and waits (minutes on a cold start) before streaming.
+Run \`android_devices\` and use the exact serial it reports. If remotes are configured, **always name the target** (e.g. \`rish:phone\`), even if only one is online. After a disconnect, observe the same target before deciding whether an action needs repeating. Never retry a tap blindly or switch phones to recover. APK installation and \`android_logs\` require native adb.
+
+With adb alone, omitting the target selects the streamed device or the only online device. Pass a name from \`avds\` to \`android_boot\` to launch an emulator.
 `
 
 /**

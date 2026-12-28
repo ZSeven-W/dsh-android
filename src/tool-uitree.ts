@@ -29,6 +29,7 @@
  * @module @zseven-w/dsh-android/tool-uitree
  */
 
+import { TARGET_SERIAL_DESCRIPTION } from './tool-support.js'
 import {
   defineTool,
   type ToolDefinition,
@@ -635,8 +636,7 @@ export function createAndroidUiTools(host: AndroidToolHost, options: AndroidUiTo
     parameters: {
       serial: {
         type: 'string',
-        description: 'Target device serial from android_devices (e.g. "emulator-5554" or a USB serial). '
-          + 'Defaults to the currently streamed device, else the only connected one.',
+        description: TARGET_SERIAL_DESCRIPTION,
       },
       max_depth: {
         type: 'integer',
@@ -734,8 +734,7 @@ export function createAndroidUiTools(host: AndroidToolHost, options: AndroidUiTo
     parameters: {
       serial: {
         type: 'string',
-        description: 'Target device serial from android_devices. Defaults to the currently streamed device, '
-          + 'else the only connected one.',
+        description: TARGET_SERIAL_DESCRIPTION,
       },
       identifier: {
         type: 'string',

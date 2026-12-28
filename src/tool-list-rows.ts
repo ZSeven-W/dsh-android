@@ -24,6 +24,7 @@
  * @module @zseven-w/dsh-android/tool-list-rows
  */
 
+import { TARGET_SERIAL_DESCRIPTION } from './tool-support.js'
 import {
   defineTool,
   type ToolDefinition,
@@ -236,8 +237,7 @@ export function createAndroidRowTools(host: AndroidToolHost, options: AndroidUiT
     parameters: {
       serial: {
         type: 'string',
-        description: 'Target device serial from android_devices. Defaults to the currently streamed device, '
-          + 'else the only connected one.',
+        description: TARGET_SERIAL_DESCRIPTION,
       },
     },
     output: {
@@ -308,8 +308,7 @@ export function createAndroidRowTools(host: AndroidToolHost, options: AndroidUiT
     parameters: {
       serial: {
         type: 'string',
-        description: 'Target device serial from android_devices. Defaults to the currently streamed device, '
-          + 'else the only connected one.',
+        description: TARGET_SERIAL_DESCRIPTION,
       },
       row: {
         type: 'integer',

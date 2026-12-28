@@ -98,6 +98,7 @@ export type AndroidRouteErrorCode =
   | 'bad_request'
   | 'device_unknown'
   | 'device_offline'
+  | 'remote_offline'
   | 'device_unauthorized'
   | 'device_busy'
   | 'stream_not_running'
@@ -534,7 +535,7 @@ export class StreamRoutes {
       }
       let deviceName: string | undefined
       try {
-        deviceName = (await this.host.toolchain.onlineDevices()).find(device => device.serial === status.serial)?.model
+        deviceName = (await this.host.toolchain.onlineDevices(status.serial)).find(device => device.serial === status.serial)?.model
       } catch {
         deviceName = undefined
       }
@@ -738,7 +739,7 @@ export class StreamRoutes {
   async #requireOnline(serial: string): Promise<AndroidDevice> {
     let devices: AndroidDevice[]
     try {
-      devices = await this.host.toolchain.listDevices()
+      devices = await this.host.toolchain.listDevices(serial)
     } catch (error) {
       throw new RouteError(503, `the device list cannot be read: ${errorMessage(error)}`, 'adb_unavailable')
     }
@@ -752,7 +753,7 @@ export class StreamRoutes {
         device.state === 'unauthorized'
           ? 'the device has not authorized this computer — accept the USB debugging prompt on the device'
           : `the device is ${device.state}, not ready`,
-        deviceStateErrorCode(device.state),
+        this.host.toolchain.isRemote?.(serial) ? 'remote_offline' : deviceStateErrorCode(device.state),
       )
     }
     return device

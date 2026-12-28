@@ -5,7 +5,7 @@
 <h1 align="center">DSH Android</h1>
 
 <p align="center">
-  <strong>把一台真实运行的 Android 设备放进 <a href="https://github.com/deepseek-ai/deepseek-harness">DeepSeek Harness</a> 对话里 —— 模拟器或 USB 手机，全部由 adb 驱动。</strong><br />
+  <strong>把一台真实运行的 Android 设备放进 <a href="https://github.com/deepseek-ai/deepseek-harness">DeepSeek Harness</a> 对话里 —— 模拟器或 USB 手机，默认使用 adb，也可配置 SSH + rish。</strong><br />
   <sub>20 个 agent 工具 &bull; 进程内直播流，无外部依赖 &bull; 三键导航面板 &bull; Gradle 构建运行 &bull; Vision OCR</sub>
 </p>
 
@@ -28,7 +28,7 @@
 
 DSH Android 把一台真实的 Android 设备交给 agent，同时把画面交给你。agent 可以在模拟器或 USB 手机上开流、构建并安装 Gradle 工程、按 `resource-id`/文本或 OCR 驱动界面、读取 logcat、检查进程与内存；与此同时设备画面实时渲染在侧边栏面板里，你可以直接在视频上点击、拖拽、旋转，并按下 返回 / 主页 / 多任务。没有 image block，也没有录屏文件：可视字节只通过 DSH webserver 提供的签名短时 URL 抵达界面。
 
-整个插件只有一条代码路径。`adb devices -l` 报出的 **serial** 就是设备的唯一身份 —— `emulator-5554`、USB serial、`ip:port` 目标行为完全一致。插件不绑定任何模拟器产品（AVD / Genymotion / WSA / 云真机），也不存在"模拟器 vs 真机"两套栈要分别推理。
+默认使用 ADB。`adb devices -l` 报出的 **serial** 就是设备的唯一身份 —— `emulator-5554`、USB serial、`ip:port` 目标行为完全一致。插件不绑定任何模拟器产品（AVD / Genymotion / WSA / 云真机），也不存在"模拟器 vs 真机"两套栈要分别推理。
 
 | | |
 | --- | --- |
@@ -81,6 +81,26 @@ DSH Android 把一台真实的 Android 设备交给 agent，同时把画面交�
 | `android_backtrace` | 让进程转储自身调用栈（`kill -3`），再从 `/data/anr/` 读取 ANR trace。多数未 root 设备不允许读该目录，此时工具降级到崩溃缓冲区（`logcat -b crash -d`），并**诚实报告**是哪个引擎作答、它看不到什么。 | `device`、`pid` 或 `bundle_id` |
 | `android_meminfo` | 解析 `dumpsys meminfo <package>`：TOTAL PSS、Java/native/graphics 拆分与占用最高的分类 —— 这是 Android 上对应 leaks summary 的答案。 | `device`、`bundle_id`（必填） |
 | `android_app_info` | 从 `dumpsys package <package>` 取已安装应用的事实：版本名与版本号、数据目录、代码路径、首次安装时间、系统应用标志。未安装则返回 `installed: false` 加一条指向 `android_list_apps` 的说明 —— 不抛错。 | `device`、`bundle_id`（必填） |
+
+## 可选：通过 SSH + Shizuku（rish）接入手机
+
+已配好 Termux sshd 和 Shizuku 的设备，可在插件现有配置中加入 `rishDevices`。不填时仍只使用 adb。SSH 别名由宿主机的 OpenSSH 配置管理，包含端口、账号和公钥认证所需的身份配置。请先独立核实主机密钥。型号取 `getprop ro.product.model`，UID 取 Termux 内的 `id -u`，不是 Shizuku 的 UID。
+
+```yaml
+- id: dsh-android
+  config:
+    rishDevices:
+      - alias: phone
+        model: ExamplePhone
+        termuxUid: 10123
+        runner: path
+```
+
+`runner` 可选 `path`（PATH 中的 `rish`）、`local`（`~/.local/bin/rish`）或 `script`（`sh ~/.local/lib/shizuku-rish/rish`）。需要支持 OpenSSH 复用的 Unix 宿主、正在运行的 Shizuku 与已获授权的 Termux（需 sshd、util-linux 的 `script` 和 `timeout`）。设备端通过原始终端保留二进制输出，每个别名复用一条 SSH 主连接（空闲 300 秒回收），投屏单独连接以便随时释放。插件不修改 sshd、不启动 Shizuku、不新增 TCP 监听。建议使用私有网络和仅公钥认证，确保本地 SSH 配置和手机上的启动脚本可信。
+
+运行 `android_devices`，再将 `rish:phone` 原样传给 `android_boot`、截图、UI 树和控制工具。配置远程设备后，原生设备也要显式指定序列号。安装 APK、管理模拟器及 `android_logs` 仍需原生 adb。投屏复用已有签名路由和 PNG 解析。
+
+只复用 SSH，不保留特权 Shell。枚举设备时探测，成功缓存 30 秒，离线缓存 5 秒；每条指令重新校验身份。离线时检查 SSH 信任、型号、Termux UID、启动脚本与 Shizuku 授权。断线后先观察同一台设备再决定是否重新操作，收不到回复并不代表命令没有执行。删除 `rishDevices` 即恢复纯 adb 模式。
 
 ## 展示面
 

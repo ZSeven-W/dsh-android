@@ -22,6 +22,7 @@
  * @module @zseven-w/dsh-android/tool-ocr
  */
 
+import { TARGET_SERIAL_DESCRIPTION } from './tool-support.js'
 import {
   defineTool,
   type ToolDefinition,
@@ -257,8 +258,7 @@ export function createAndroidOcrTools(host: AndroidToolHost, options: AndroidUiT
     parameters: {
       serial: {
         type: 'string',
-        description: 'Target device serial from android_devices. Defaults to the currently streamed device, '
-          + 'else the only connected one.',
+        description: TARGET_SERIAL_DESCRIPTION,
       },
       query: {
         type: 'string',
@@ -334,8 +334,7 @@ export function createAndroidOcrTools(host: AndroidToolHost, options: AndroidUiT
     parameters: {
       serial: {
         type: 'string',
-        description: 'Target device serial from android_devices. Defaults to the currently streamed device, '
-          + 'else the only connected one.',
+        description: TARGET_SERIAL_DESCRIPTION,
       },
       text: {
         type: 'string',
@@ -449,8 +448,7 @@ export function createAndroidOcrTools(host: AndroidToolHost, options: AndroidUiT
     parameters: {
       serial: {
         type: 'string',
-        description: 'Target device serial from android_devices. Defaults to the currently streamed device, '
-          + 'else the only connected one.',
+        description: TARGET_SERIAL_DESCRIPTION,
       },
       query: {
         type: 'string',

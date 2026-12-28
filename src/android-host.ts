@@ -139,7 +139,12 @@ export const NON_ASCII_TYPE_HINT
 
 /** Lifecycle manager for the (single) in-process Android device stream. */
 export class AndroidHostController {
-  readonly toolchain: AdbToolchain
+  readonly toolchain: AdbToolchain & {
+    listDevices(serial?: string): Promise<AndroidDevice[]>
+    onlineDevices(serial?: string): Promise<AndroidDevice[]>
+    isRemote?(serial: string): boolean
+    readonly discoveryNote?: string
+  }
   readonly #options: Required<AndroidHostOptions>
   #loop: AdbFrameLoop | undefined
   #streamDevice: { loop: AdbFrameLoop; device: AndroidDevice } | undefined
@@ -466,11 +471,14 @@ export class AndroidHostController {
       // continue through the real adb query below.
       return { ...proof.device }
     }
-    const online = await this.toolchain.onlineDevices()
+    if (this.toolchain.isRemote && !serial) {
+      throw new Error('Pass an explicit device serial when remote devices are configured (run android_devices)')
+    }
+    const online = await this.toolchain.onlineDevices(serial)
     if (serial !== undefined && serial !== '') {
       const match = online.find(device => device.serial === serial)
       if (match === undefined) {
-        const all = await this.toolchain.listDevices()
+        const all = await this.toolchain.listDevices(serial)
         const known = all.find(device => device.serial === serial)
         if (known !== undefined) {
           throw new AdbError(
@@ -516,10 +524,10 @@ export class AndroidHostController {
 
   async #startFor(serial: string): Promise<AndroidStreamInfo> {
     if (this.#disposed) throw new Error('dsh-android: the host is disposed')
-    const online = await this.toolchain.onlineDevices()
+    const online = await this.toolchain.onlineDevices(serial)
     const device = online.find(device => device.serial === serial)
     if (device === undefined) {
-      const all = await this.toolchain.listDevices().catch(() => [] as AndroidDevice[])
+      const all = await this.toolchain.listDevices(serial).catch(() => [] as AndroidDevice[])
       const known = all.find(device => device.serial === serial)
       throw new AdbError(
         known === undefined

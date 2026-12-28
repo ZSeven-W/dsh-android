@@ -146,6 +146,7 @@ export interface AndroidDeviceGroup {
 
 /** The human label of one device row: the model, falling back to the serial. */
 export function androidDeviceLabelOf(device: { serial: string; model?: string }): string {
+  if (device.serial.startsWith('rish:') && device.model) return `${device.serial} · ${device.model}`
   return device.model !== undefined && device.model !== '' ? device.model : device.serial
 }
 
@@ -214,7 +215,8 @@ export function androidDeviceSelectGroupsOf(
       // panel's ● 实时 readout uses, other online devices get a hollow ring,
       // offline/unauthorized ones get no dot at all.
       const markerTone = streaming ? 'active' as const : online ? 'idle' as const : undefined
-      const state = streaming ? copy.deviceStreaming : online ? copy.deviceOnline : device.state
+      const state = streaming ? copy.deviceStreaming : online ? copy.deviceOnline
+        : device.serial.startsWith('rish:') ? copy.errRemoteOffline : device.state
       const label = androidDeviceLabelOf(device)
       return {
         value: device.serial,
@@ -224,7 +226,7 @@ export function androidDeviceSelectGroupsOf(
         // only ever produce a coded 409, so the row is inert.
         disabled: !online,
         ariaLabel: `${label}, ${state}`,
-        title: `${label} · ${device.serial} · ${state}`,
+        title: device.serial.startsWith('rish:') ? `${label} · ${state}` : `${label} · ${device.serial} · ${state}`,
         dataAttrs: {
           'data-android-device-serial': device.serial,
           'data-android-device-online': online ? 'true' : 'false',
@@ -303,7 +305,7 @@ export function AndroidDevicePickerBody({
         onChange={onSelect}
         onOpen={onOpen}
         disabled={switching}
-        ariaLabel={copy.devicePicker}
+        ariaLabel={currentSerial.startsWith('rish:') ? `${copy.devicePicker}: ${currentSerial}` : copy.devicePicker}
         triggerStyle={ANDROID_DEVICE_PICKER_STYLES.trigger}
         dataAttrs={{
           'data-android-device-picker-select': 'true',

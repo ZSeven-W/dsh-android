@@ -1,6 +1,6 @@
 /**
  * @zseven-w/dsh-android — build, run, and interact with a live Android device
- * inside a DeepSeek Harness conversation, driven entirely through adb.
+ * inside a DeepSeek Harness conversation, using adb by default.
  *
  * Plugin lifecycle: one AndroidHostController owns the in-process frame loop
  * for the session (no serve-sim child, no internal port — see
@@ -9,18 +9,17 @@
  * and the returned disposer stops the stream, the keep-alive loop, and any
  * debug work still in flight.
  *
- * Emulators and physical devices are the SAME target here: the adb serial is
- * the only identity, so there is no dsh-ios-style simulator/real-device split
- * anywhere in this file.
- *
- * On a host without adb the tools still register but fail with a clear
- * explanatory error — the same degradation style dsh-ios uses on non-macOS.
+ * An explicitly configured remote uses its own serial and the same host.
+ * With no remotes the original adb-only path runs unchanged.
  * @module @zseven-w/dsh-android
  */
 
 import type { Context } from '@deepseek-ai/cordis'
 import type ToolRegistry from '@deepseek-ai/dsh-tools'
 import { AndroidHostController } from './android-host.js'
+import { DeviceRouter } from './device-router.js'
+import { SshPool } from './ssh-pool.js'
+import { parseRishDevices, RishTransport, type RishDevice } from './rish.js'
 import { createAndroidTools, ANDROID_TOOL_NAMES } from './tools.js'
 import { createAndroidUiTools, ANDROID_UI_TOOL_NAMES } from './tool-uitree.js'
 import { createAndroidOcrTools, ANDROID_OCR_TOOL_NAMES } from './tool-ocr.js'
@@ -247,10 +246,22 @@ type HostContext = Context & {
   tools: ToolRegistry
 }
 
+export type AndroidConfig = AndroidTrustConfig & { rishDevices?: readonly RishDevice[] }
+
 /** Plugin entry: mount every model-facing contribution. */
-export function apply(ctx: Context, config: AndroidTrustConfig = {}): () => Promise<void> {
+export function apply(ctx: Context, config: AndroidConfig = {}): () => Promise<void> {
   const hostCtx = ctx as HostContext
-  const host = new AndroidHostController()
+  const devices = parseRishDevices(config.rishDevices)
+  const pool = devices.length ? new SshPool() : undefined
+  const rish = pool && new RishTransport(pool)
+  const router = rish && new DeviceRouter(devices.map(device => ({
+    serial: `rish:${device.alias}`,
+    model: device.model,
+    probe: () => rish.probe(device),
+    run: (args, options) => rish.run(device, args, options),
+    frames: () => rish.stream(device),
+  })))
+  const host = new AndroidHostController(router)
   // Native multimodal delivery: when the host mounts the attachment store
   // and the routed model declares image input, the capture tools attach the
   // screenshot itself as an image block (vision.ts; absent services simply
@@ -325,7 +336,10 @@ export function apply(ctx: Context, config: AndroidTrustConfig = {}): () => Prom
     + `${adb.available ? `${adb.command ?? 'adb'} (${adb.source})` : `unavailable — ${adb.reason ?? '?'}`})`,
   )
   return async () => {
-    for (const dispose of disposers.reverse()) await dispose()
-    await host.dispose()
+    try {
+      for (const dispose of disposers.reverse()) await dispose()
+    } finally {
+      try { await host.dispose() } finally { await pool?.dispose() }
+    }
   }
 }

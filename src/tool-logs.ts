@@ -24,6 +24,7 @@
  * @module @zseven-w/dsh-android/tool-logs
  */
 
+import { TARGET_SERIAL_DESCRIPTION } from './tool-support.js'
 import { spawn, type ChildProcessByStdio } from 'node:child_process'
 import { defineTool, type ToolDefinition } from '@deepseek-ai/dsh-tools'
 import type { Readable } from 'node:stream'
@@ -425,7 +426,7 @@ export function createAndroidLogTools(host: AndroidHostController): AndroidLogTo
     parameters: {
       device: {
         type: 'string',
-        description: 'Target adb serial. Defaults to the streamed device, else the only online one.',
+        description: TARGET_SERIAL_DESCRIPTION + ' Native adb only.',
       },
       mode: {
         type: 'string',
@@ -497,12 +498,15 @@ export function createAndroidLogTools(host: AndroidHostController): AndroidLogTo
           + 'the Android SDK platform-tools, put adb on PATH, or set the ADB environment variable, then retry.',
         )
       }
-      const adb = host.toolchain.requireAdb()
       const target = await host.resolveTarget(
         args.device === undefined || args.device.trim() === '' ? undefined : args.device.trim(),
       ).catch((error: unknown) => {
         throw new Error(`android_logs: ${errorMessage(error).replace(/^dsh-android: /, '')}`)
       })
+      if (host.toolchain.isRemote?.(target.serial)) {
+        throw new Error('android_logs: logcat capture requires a native adb device')
+      }
+      const adb = host.toolchain.requireAdb()
       const details = await host.toolchain.deviceDetails(target).catch(() => undefined)
       const device: AndroidDeviceInfo = {
         serial: target.serial,
