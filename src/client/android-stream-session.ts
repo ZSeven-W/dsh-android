@@ -39,6 +39,7 @@ import {
   normalizePointerPoint,
   postAndroidControl,
   requestStreamGrant,
+  resolveAndroidStreamUrl,
   type AndroidControlAction,
   type AndroidFetcher,
   type AndroidPoint,
@@ -346,7 +347,7 @@ export function useAndroidStream(options: AndroidStreamSessionOptions): AndroidS
 
   return {
     phase,
-    streamUrl: grant?.streamUrl,
+    streamUrl: grant?.streamUrl === undefined ? undefined : resolveAndroidStreamUrl(grant.streamUrl),
     failure,
     live,
     rotation,

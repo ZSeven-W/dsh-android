@@ -30,7 +30,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { bootAvd, listAvds, type AndroidDevice } from './adb.js'
 import type { AndroidHostController } from './android-host.js'
-import { createAndroidAppTools } from './tool-apps.js'
+import { createAndroidAppTools, type AndroidJobsServiceLike } from './tool-apps.js'
 import {
   INTERACT_ACTIONS,
   INTERACT_SETTLE_MS,
@@ -116,6 +116,8 @@ export interface AndroidToolsOptions {
   cacheDir?: string
   /** Optional attachments+llm services for native image delivery. */
   vision?: AndroidVisionServices
+  /** Optional DSH 0.4 `ctx.jobs` resolver for non-blocking `android_build_run(background: true)`. */
+  getJobs?: () => AndroidJobsServiceLike | undefined
 }
 
 /** The eight core tool definitions bound to one host controller. */
@@ -532,7 +534,9 @@ export function createAndroidTools(host: AndroidHostController, options: Android
     }),
   })
 
-  const appTools = createAndroidAppTools(host)
+  const appTools = createAndroidAppTools(host, {
+    ...(options.getJobs === undefined ? {} : { getJobs: options.getJobs }),
+  })
   return {
     androidDevices,
     androidBoot,

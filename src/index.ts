@@ -256,7 +256,14 @@ export function apply(ctx: Context, config: AndroidTrustConfig = {}): () => Prom
   // screenshot itself as an image block (vision.ts; absent services simply
   // keep the text-only behavior).
   const vision = resolveVisionServices(ctx)
-  const tools = createAndroidTools(host, { vision })
+  let jobs: { start: (...args: any[]) => string } | undefined
+  if (typeof (ctx as { inject?: unknown }).inject === 'function') {
+    ;(ctx as any).inject(['jobs'], (child: any) => {
+      jobs = child.jobs
+      child.effect(() => () => { jobs = undefined })
+    })
+  }
+  const tools = createAndroidTools(host, { vision, getJobs: () => jobs as any })
   const uiTools = createAndroidUiTools(host, { vision })
   const ocrTools = createAndroidOcrTools(host, { vision })
   const rowTools = createAndroidRowTools(host, { vision })

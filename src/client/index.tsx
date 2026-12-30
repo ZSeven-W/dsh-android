@@ -41,7 +41,13 @@ import { AndroidStreamCard, type AndroidCardOptions } from './android-stream-car
 import { AndroidScreenshotCard } from './android-screenshot-card.js'
 import { AndroidBuildRunCard } from './android-build-run-card.js'
 import { ANDROID_CARD_TOOLS } from './protocol.js'
-import { mountAndroidPanelHost, type AndroidPanelHost } from './android-panel-host.js'
+import { mountAndroidPanelHost, androidPanelStore, type AndroidPanelHost } from './android-panel-host.js'
+import {
+  installAndroidSidebarRight,
+  type AndroidSidebarRightServiceLike,
+  type AndroidSidebarRightTabsLike,
+  type InstalledAndroidSidebarRight,
+} from './android-sidebar-right.js'
 import { installAndroidPanelRowTrigger, type AndroidPanelSource } from './android-panel-trigger.js'
 import { AndroidStatusCapsule } from './android-status-capsule.js'
 
@@ -282,6 +288,23 @@ export {
   type AndroidStatusFetcher,
   type AndroidStatusPollTimers,
 } from './android-status-capsule.js'
+export {
+  ANDROID_SIDEBAR_RESOURCE_PREFIX,
+  ANDROID_SIDEBAR_TAB_ID,
+  ANDROID_SIDEBAR_TAB_KIND,
+  ANDROID_SIDEBAR_LAUNCHER_ID,
+  ANDROID_SIDEBAR_LAUNCHER_KIND,
+  androidSidebarResourceAddress,
+  parseAndroidSidebarResourceAddress,
+  AndroidSidebarIcon,
+  AndroidSidebarTabBody,
+  AndroidSidebarLauncherBody,
+  installAndroidSidebarRight,
+  type AndroidSidebarRightServiceLike,
+  type AndroidSidebarRightTabsLike,
+  type AndroidSidebarTabRuntimeOptions,
+  type InstalledAndroidSidebarRight,
+} from './android-sidebar-right.js'
 export type { CompatibleToolDetailsViewProps } from './details-compat.js'
 
 /** Required client services. */
@@ -362,17 +385,43 @@ function hostSyncedStatusCapsule(
 
 /** Register canonical views plus the resident device panel surfaces. */
 export function apply(ctx: ClientContext): void {
-  // The device surface is a page-owned right panel host opened by clicking a
-  // device tool row. DSH 0.1.5 has no keyed per-tool details seat (the tool
-  // layer's details renderer dispatches the same `tool.call.toolview` entries
-  // this plugin registers), so the host below always carries the panel.
+  // Dual-mode right panel:
+  // - On DSH 0.4+ (when `sidebarRight` + `sidebarRightTabs` are present), the
+  //   device surface mounts natively inside the Dockkit right sidebar as a
+  //   resource tab + `+` guide launcher and the legacy fixed host is suppressed.
+  // - On DSH < 0.4, the page-owned fixed right panel host mounts as fallback.
   let panelHost: AndroidPanelHost | undefined
+  let nativeSidebar: InstalledAndroidSidebarRight | undefined
   let rowTriggerDispose: (() => void) | undefined
+
+  const openSource = (source: AndroidPanelSource): boolean => {
+    if (nativeSidebar !== undefined) return nativeSidebar.open(source)
+    return panelHost?.open(source) ?? false
+  }
 
   // Auto-open: a settled START verb (android_boot) opens the panel once.
   // openIfIdle (not open) so a settle never replaces an already-open panel.
   const autoOpenSource = (source: AndroidPanelSource): void => {
+    if (nativeSidebar !== undefined) {
+      nativeSidebar.openIfIdle(source)
+      return
+    }
     panelHost?.openIfIdle(source)
+  }
+
+  const ensureFallbackPanelHost = (): void => {
+    if (typeof document === 'undefined' || nativeSidebar !== undefined || panelHost !== undefined) return
+    panelHost = mountAndroidPanelHost({
+      subscribeTheme: subscribeThemeOf(ctx),
+      getColorScheme: getColorSchemeOf(ctx),
+      subscribeLocale: subscribeLocaleOf(ctx),
+      getLocale: getLocaleOf(ctx),
+    })
+  }
+
+  const disposeFallbackPanelHost = (): void => {
+    panelHost?.dispose()
+    panelHost = undefined
   }
 
   registerCard(ctx, ANDROID_CARD_TOOLS.boot, AndroidStreamCard, autoOpenSource)
@@ -387,20 +436,49 @@ export function apply(ctx: ClientContext): void {
     hostSyncedStatusCapsule(ctx),
   ))
 
+  // Optional DSH 0.4 native right-sidebar integration (`sidebarRight` +
+  // `sidebarRightTabs`). Activates automatically on DSH 0.4+ and suppresses
+  // the legacy page-owned panel host so only one device surface mounts.
+  if (typeof ctx.inject === 'function') {
+    ctx.inject(['sidebarRight', 'sidebarRightTabs'], sidebarCtx => sidebarCtx.effect(() => {
+      const scoped = sidebarCtx as unknown as {
+        sidebarRight?: AndroidSidebarRightServiceLike
+        sidebarRightTabs?: AndroidSidebarRightTabsLike
+      }
+      if (scoped.sidebarRight === undefined || scoped.sidebarRightTabs === undefined) return () => {}
+      disposeFallbackPanelHost()
+      const installed = installAndroidSidebarRight({
+        sidebarRight: scoped.sidebarRight,
+        sidebarRightTabs: scoped.sidebarRightTabs,
+        slots: ctx.slots as unknown as {
+          inject: (name: string, register: () => () => void) => () => void
+          register: (descriptor: Record<string, unknown>, component: (props: Record<string, unknown>) => React.JSX.Element) => () => void
+        },
+        runtime: {
+          store: androidPanelStore(),
+          subscribeTheme: subscribeThemeOf(ctx),
+          getColorScheme: getColorSchemeOf(ctx),
+          subscribeLocale: subscribeLocaleOf(ctx),
+          getLocale: getLocaleOf(ctx),
+        },
+      })
+      nativeSidebar = installed
+      return () => {
+        if (nativeSidebar === installed) nativeSidebar = undefined
+        installed.dispose()
+        ensureFallbackPanelHost()
+      }
+    }, 'dsh-android: native sidebar-right tabs'))
+  }
+
   if (typeof document !== 'undefined') {
     ctx.effect(() => {
-      panelHost = mountAndroidPanelHost({
-        subscribeTheme: subscribeThemeOf(ctx),
-        getColorScheme: getColorSchemeOf(ctx),
-        subscribeLocale: subscribeLocaleOf(ctx),
-        getLocale: getLocaleOf(ctx),
-      })
-      rowTriggerDispose = installAndroidPanelRowTrigger(document, source => panelHost?.open(source) ?? false)
+      ensureFallbackPanelHost()
+      rowTriggerDispose = installAndroidPanelRowTrigger(document, openSource)
       return () => {
         rowTriggerDispose?.()
         rowTriggerDispose = undefined
-        panelHost?.dispose()
-        panelHost = undefined
+        disposeFallbackPanelHost()
       }
     }, 'dsh-android: device panel host')
   }

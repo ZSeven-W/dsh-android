@@ -1040,6 +1040,89 @@ try {
     ) === undefined,
     `foreign 900px of 1200px viewport exceeds the ${client.ANDROID_DOCK_MAX_FOREIGN_FRACTION} fraction cap`,
   )
+
+  // DSH Desktop (`dsh-app://app/`) HTTP stream URL resolution via streamBaseUrl
+  {
+    const prevTransport = globalThis.__DSH_TRANSPORT__
+    try {
+      const desktopLoc = { protocol: 'dsh-app:', host: 'app' }
+      const rel = '/_dsh/dsh-android/stream?token=xyz.999'
+      globalThis.__DSH_TRANSPORT__ = { streamBaseUrl: 'http://127.0.0.1:4888/' }
+      step(
+        'resolveAndroidStreamUrl resolves against streamBaseUrl on dsh-app:// Desktop and keeps http/https relative',
+        client.resolveAndroidStreamUrl(rel, desktopLoc) === 'http://127.0.0.1:4888/_dsh/dsh-android/stream?token=xyz.999'
+          && client.resolveAndroidStreamUrl(rel, desktopLoc, 'https://127.0.0.1:4999') === 'https://127.0.0.1:4999/_dsh/dsh-android/stream?token=xyz.999'
+          && client.resolveAndroidStreamUrl(rel, { protocol: 'http:', host: 'localhost:4888' }) === rel,
+      )
+    } finally {
+      if (prevTransport === undefined) delete globalThis.__DSH_TRANSPORT__
+      else globalThis.__DSH_TRANSPORT__ = prevTransport
+    }
+  }
+
+  // DSH 0.4 native right-sidebar integration (`sidebarRight` + `sidebarRightTabs`)
+  {
+    const addr = client.androidSidebarResourceAddress('sess-android', 'call-99')
+    const parsed = client.parseAndroidSidebarResourceAddress(addr)
+    const registeredTabs = []
+    const registeredSlots = []
+    const openedResources = []
+    const sidebarStore = client.createAndroidPanelStore()
+    const installed = client.installAndroidSidebarRight({
+      sidebarRight: {
+        openResource: resource => { openedResources.push(resource) },
+        registerCloseHandler: () => () => {},
+      },
+      sidebarRightTabs: {
+        register: def => { registeredTabs.push(def); return () => {} },
+      },
+      slots: {
+        inject: (_name, register) => register(),
+        register: (desc, comp) => { registeredSlots.push({ desc, comp }); return () => {} },
+      },
+      runtime: {
+        store: sidebarStore,
+        subscribeTheme: () => () => {},
+        getColorScheme: () => 'dark',
+        subscribeLocale: () => () => {},
+        getLocale: () => 'en',
+      },
+    })
+    try {
+      const req = {
+        sessionId: 'sess-android',
+        callId: 'call-99',
+        toolName: 'android_boot',
+        block: settledBlock('android_boot', BOOT_META),
+      }
+      const opened = installed.open(req)
+      const tabHtml = renderToString(React.createElement(client.AndroidSidebarTabBody, {
+        useTabInfo: () => ({ tab: { contentId: addr } }),
+        runtime: {
+          store: sidebarStore,
+          subscribeTheme: () => () => {},
+          getColorScheme: () => 'dark',
+          subscribeLocale: () => () => {},
+          getLocale: () => 'en',
+        },
+      }))
+      step(
+        'DSH 0.4 native sidebar-right registers resource + launcher tabs and opens resource URIs',
+        parsed?.sessionId === 'sess-android'
+          && parsed?.callId === 'call-99'
+          && registeredTabs.length === 2
+          && registeredTabs.some(t => t.id === client.ANDROID_SIDEBAR_TAB_ID && t.canOpen(addr) === true)
+          && registeredTabs.some(t => t.id === client.ANDROID_SIDEBAR_LAUNCHER_ID && Array.isArray(t.guide) && t.guide.length === 1)
+          && registeredSlots.length === 2
+          && opened === true
+          && openedResources[0] === addr
+          && tabHtml.includes('data-android-panel-surface="sidebar-right"'),
+        `${registeredTabs.length} tabs, ${openedResources.length} opens`,
+      )
+    } finally {
+      installed.dispose()
+    }
+  }
 } catch (error) {
   step('smoke suite completed without an unexpected throw', false, error instanceof Error ? (error.stack ?? error.message) : String(error))
 }

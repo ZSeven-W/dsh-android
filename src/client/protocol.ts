@@ -650,3 +650,47 @@ export function normalizePointerPoint(
     y: clamp01((event.clientY - bounds.top) / height),
   }
 }
+
+interface DshClientTransportLike {
+  readonly streamBaseUrl?: string
+}
+
+function dshClientTransport(): DshClientTransportLike | undefined {
+  const candidate = (globalThis as { __DSH_TRANSPORT__?: unknown }).__DSH_TRANSPORT__
+  return typeof candidate === 'object' && candidate !== null
+    ? candidate as DshClientTransportLike
+    : undefined
+}
+
+/**
+ * Resolve an origin-relative HTTP stream/screenshot URL from the grant.
+ *
+ * On standard web origins (`http:` / `https:`) or SSR (no location), returns
+ * `relative` unchanged. On DSH Desktop (`dsh-app://app/`), resolves against
+ * the Host's loopback `streamBaseUrl` so MJPEG `multipart/x-mixed-replace`
+ * frames stream directly without Electron's custom protocol buffering them.
+ */
+export function resolveAndroidStreamUrl(
+  relative: string,
+  location?: { protocol: string; host: string },
+  streamBaseUrl?: string,
+): string {
+  if (/^https?:\/\//i.test(relative)) return relative
+  const loc = location ?? (typeof window !== 'undefined' ? window.location : undefined)
+  if (loc === undefined || loc.protocol === 'http:' || loc.protocol === 'https:') {
+    return relative
+  }
+  const base = streamBaseUrl ?? dshClientTransport()?.streamBaseUrl
+  if (typeof base === 'string' && base.length > 0) {
+    try {
+      const normalizedBase = base.endsWith('/') ? base : `${base}/`
+      const resolved = new URL(relative.startsWith('/') ? relative.slice(1) : relative, normalizedBase)
+      if (resolved.protocol === 'http:' || resolved.protocol === 'https:') {
+        return resolved.href
+      }
+    } catch {
+      // fall through
+    }
+  }
+  return relative
+}

@@ -1,7 +1,8 @@
 {
   "name": "@zseven-w/dsh-android",
-  "version": "0.1.0-rc.14",
-  "description": "DeepSeek Harness plugin for Android \u2014 build, run, and interact with a live emulator or USB device stream inside a conversation, driven entirely through adb. Tested with DSH 0.1.5-rc.1.",
+  "version": "0.1.0-rc.15",
+  "description": "DeepSeek Harness plugin for Android emulators and USB phones — native DSH 0.4 right-sidebar live stream, Desktop streamBaseUrl support, background Gradle jobs, UI tree, OCR, and diagnostics via adb.",
+  "icon": "./icon.svg",
   "license": "MIT",
   "keywords": [
     "dsh",
@@ -39,6 +40,7 @@
     "./package.json": "./package.json"
   },
   "files": [
+    "icon.svg",
     "lib",
     "src",
     "scripts",
@@ -72,7 +74,8 @@
         "webServer",
         "connection",
         "attachments",
-        "llm"
+        "llm",
+        "jobs"
       ],
       "requiredPackages": {
         "@deepseek-ai/dsh-tools": "0.1.5-rc.1"
@@ -121,13 +124,20 @@
     "bundle": {
       "patch": "./cordis.patch.yml"
     },
+    "capabilities": {
+      "tools": true,
+      "skills": true,
+      "ui": true,
+      "jobs": true
+    },
     "client": {
       "inject": [
         "@deepseek-ai/dsh-client-ui-renderer",
         "@deepseek-ai/dsh-client-locale",
         "@deepseek-ai/dsh-client-ui-conversation",
         "@deepseek-ai/dsh-client-ui-tool",
-        "@deepseek-ai/dsh-client-ui-theme"
+        "@deepseek-ai/dsh-client-ui-theme",
+        "@deepseek-ai/dsh-client-ui-sidebar-right"
       ],
       "platform": "web"
     }

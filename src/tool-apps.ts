@@ -68,8 +68,40 @@ export interface AndroidAppTools {
   androidBuildRun: ToolDefinition
 }
 
+/** Structural DSH 0.4 `ctx.jobs` contract (zero hard dependency on `@deepseek-ai/dsh-jobs`). */
+export interface AndroidJobsServiceLike {
+  start(spec: {
+    kind: string
+    label: string
+    description?: string
+    owner?: string
+    toolCall?: { callId: string; rootCallId: string }
+    run(job: {
+      readonly id: string
+      append(text: string): void
+      updateProgress(line: string): void
+    }): {
+      cancel(reason?: string): void
+      done: Promise<{
+        status: 'completed' | 'killed' | 'failed'
+        detail?: string
+        result?: string
+      }>
+    }
+  }): string
+}
+
+export interface AndroidAppToolsOptions {
+  /** Optional DSH 0.4 `ctx.jobs` resolver for non-blocking `android_build_run(background: true)`. */
+  getJobs?: () => AndroidJobsServiceLike | undefined
+}
+
 /** Create the app-lifecycle tools bound to one host controller. */
-export function createAndroidAppTools(host: AndroidHostController): AndroidAppTools {
+export function createAndroidAppTools(
+  host: AndroidHostController,
+  options: AndroidAppToolsOptions = {},
+): AndroidAppTools {
+  const getJobs = options.getJobs
   const androidListApps = defineTool({
     name: 'android_list_apps',
     description: 'List the packages INSTALLED on a device (`pm list packages`), enriched with versionName '
@@ -294,6 +326,11 @@ export function createAndroidAppTools(host: AndroidHostController): AndroidAppTo
         description: 'Force-stop a running instance before launching the freshly installed build '
           + '(default false).',
       },
+      background: {
+        type: 'boolean',
+        description: 'When true and DSH background jobs (ctx.jobs) are available, run the Gradle build, '
+          + 'APK install, and launch asynchronously and return immediately with { state: "queued", jobId }.',
+      },
     },
     output: {
       schema: {
@@ -301,15 +338,15 @@ export function createAndroidAppTools(host: AndroidHostController): AndroidAppTo
         additionalProperties: false,
         properties: {
           device: { ...deviceSchema, required: true },
-          state: { type: 'string', required: true, const: 'launched' },
-          packageName: { type: 'string', required: true },
-          apkPath: { type: 'string', required: true },
+          state: { type: 'string', required: true, enum: ['launched', 'queued'] },
+          jobId: { type: 'string' },
+          packageName: { type: 'string' },
+          apkPath: { type: 'string' },
           projectPath: { type: 'string', required: true },
-          task: { type: 'string', required: true },
+          task: { type: 'string' },
           variant: { type: 'string', required: true },
           packageSource: {
             type: 'string',
-            required: true,
             enum: ['output-metadata', 'build-script', 'manifest'],
           },
           relaunched: { type: 'boolean' },
@@ -317,23 +354,77 @@ export function createAndroidAppTools(host: AndroidHostController): AndroidAppTo
       },
       render: renderJson,
       presentationMeta: (_args: unknown, value: JsonValue): JsonValue => {
-        const result = value as unknown as AndroidBuildRunResult
+        const result = value as unknown as Partial<AndroidBuildRunResult> & { state?: string }
+        if (result.state !== 'launched' || result.device === undefined || typeof result.packageName !== 'string') {
+          return null
+        }
         return {
           kind: 'android-build-run',
           device: { ...result.device },
           packageName: result.packageName,
-          apkPath: result.apkPath,
+          ...(typeof result.apkPath === 'string' ? { apkPath: result.apkPath } : {}),
         }
       },
     },
     timeoutMs: 900_000,
     isConcurrencySafe: () => false,
     async execute(
-      args: { projectPath: string; module?: string; device?: string; variant?: string; relaunch?: boolean },
+      args: { projectPath: string; module?: string; device?: string; variant?: string; relaunch?: boolean; background?: boolean },
       exec,
     ) {
       const project = detectProject(args.projectPath)
       const { device, summary } = await resolveTarget(host, 'android_build_run', args.device)
+      const variant = args.variant !== undefined && args.variant.trim() !== '' ? args.variant.trim() : 'debug'
+      const jobs = getJobs?.()
+      if (args.background === true && jobs !== undefined) {
+        const execAny = exec as unknown as {
+          agent?: { id?: string }
+          callId?: string
+          rootCallId?: string
+        }
+        const jobId = jobs.start({
+          kind: 'android-build',
+          label: `Android Gradle build & run (${args.module ? `${args.module}:` : ''}${variant})`,
+          ...(execAny?.agent?.id !== undefined ? { owner: execAny.agent.id } : {}),
+          ...(execAny?.callId !== undefined
+            ? { toolCall: { callId: execAny.callId, rootCallId: execAny.rootCallId ?? execAny.callId } }
+            : {}),
+          run: job => {
+            const controller = new AbortController()
+            job.updateProgress(`Building Android ${variant} (${project.root})…`)
+            const done = buildRun({
+              project,
+              toolchain: host.toolchain,
+              device,
+              deviceSummary: summary,
+              ...(args.module === undefined ? {} : { module: args.module }),
+              ...(args.variant === undefined ? {} : { variant: args.variant }),
+              ...(args.relaunch === undefined ? {} : { relaunch: args.relaunch }),
+              signal: controller.signal,
+            }).then(
+              built => ({
+                status: 'completed' as const,
+                result: JSON.stringify(built, null, 2),
+              }),
+              error => ({
+                status: controller.signal.aborted ? 'killed' as const : 'failed' as const,
+                detail: errorMessage(error).slice(0, 500),
+              }),
+            )
+            return {
+              cancel: (reason?: string) => { controller.abort(reason) },
+              done,
+            }
+          },
+        })
+        return {
+          device: summary,
+          state: 'queued' as const,
+          jobId,
+          projectPath: project.root,
+          variant,
+        }
+      }
       return buildRun({
         project,
         toolchain: host.toolchain,
